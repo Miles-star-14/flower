@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>動態繪圖開花動畫</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #121218;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      background-color: #1a1a24;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HTML5 Canvas 畫布 -->
+  <canvas id="flowerCanvas" width="600" height="700"></canvas>
+
+  <script>
+    const canvas = document.getElementById('flowerCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // 畫布中心座標（花朵綻放中心）
+    const centerX = 300;
+    const centerY = 280;
+
+    // 動畫進度控制變數
+    let step = 0; 
+    let stemProgress = 0;
+    let leafProgress = 0;
+    let centerProgress = 0;
+    let currentRingIndex = 0;
+    let petalProgress = 0;
+
+    // 對照影片中的花瓣層級參數 (Rings Array)
+    const rings = [
+      { radius: 25, count: 8,  length: 45, width: 22, color: 'rgba(255, 192, 203, 0.85)' },
+      { radius: 40, count: 10, length: 60, width: 28, color: 'rgba(255, 182, 193, 0.8)' },
+      { radius: 55, count: 12, length: 75, width: 32, color: 'rgba(255, 105, 180, 0.75)' },
+      { radius: 70, count: 14, length: 90, width: 36, color: 'rgba(218, 112, 214, 0.7)' },
+      { radius: 85, count: 16, length: 105, width: 40, color: 'rgba(238, 130, 238, 0.65)' }
+    ];
+
+    // --- 1. 繪製花莖 ---
+    function drawStem(progress) {
+      ctx.beginPath();
+      ctx.moveTo(300, 650);
+      // 利用二次貝茲曲線畫出稍微彎曲的天然花莖
+      const currentY = 650 - (650 - centerY) * progress;
+      const controlX = 300 - Math.sin(progress * Math.PI) * 30;
+      ctx.quadraticCurveTo(controlX, (650 + currentY) / 2, 300, currentY);
+      ctx.strokeStyle = '#4e7c59';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    // --- 2. 繪製葉子 ---
+    function drawLeaf(x, y, angle, size, progress) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(progress, progress);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(size * 0.5, -size * 0.5, size, 0);
+      ctx.quadraticCurveTo(size * 0.5, size * 0.5, 0, 0);
+      ctx.fillStyle = '#5c8d67';
+      ctx.fill();
+      ctx.strokeStyle = '#3e6347';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // --- 3. 繪製單片花瓣 (用貝茲曲線畫出橢圓形花瓣) ---
+    function drawPetal(x, y, angle, length, width, color, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      // 左半邊弧線
+      ctx.bezierCurveTo(-width / 2, -length * 0.4, -width / 2, -length, 0, -length);
+      // 右半邊弧線
+      ctx.bezierCurveTo(width / 2, -length, width / 2, -length * 0.4, 0, 0);
+
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // --- 4. 主動畫迴圈 ---
+    function animate() {
+      // 1. 清空畫布
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 階段 1：生長花莖
+      if (step === 0) {
+        stemProgress += 0.015;
+        drawStem(stemProgress);
+        if (stemProgress >= 1) step = 1;
+      } 
+      // 階段 2：長出葉子與花芯
+      else if (step === 1) {
+        drawStem(1);
+        leafProgress = Math.min(1, leafProgress + 0.03);
+        centerProgress = Math.min(1, centerProgress + 0.04);
+
+        // 畫左右兩片葉子
+        drawLeaf(290, 500, -Math.PI / 4, 50, leafProgress);
+        drawLeaf(310, 420, Math.PI / 6, 45, leafProgress);
+
+        // 畫花芯
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 18 * centerProgress, 0, Math.PI * 2);
+        ctx.fillStyle = '#f7d070';
+        ctx.fill();
+        ctx.strokeStyle = '#d4a337';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (leafProgress >= 1 && centerProgress >= 1) step = 2;
+      } 
+      // 階段 3：逐層綻放花瓣 (對照影片核心邏輯)
+      else if (step === 2) {
+        drawStem(1);
+        drawLeaf(290, 500, -Math.PI / 4, 50, 1);
+        drawLeaf(310, 420, Math.PI / 6, 45, 1);
+
+        // 畫已完成的完整層級
+        for (let r = 0; r < currentRingIndex; r++) {
+          const ring = rings[r];
+          for (let i = 0; i < ring.count; i++) {
+            const angle = (i / ring.count) * Math.PI * 2;
+            const px = centerX + Math.cos(angle) * ring.radius;
+            const py = centerY + Math.sin(angle) * ring.radius;
+            drawPetal(px, py, angle + Math.PI / 2, ring.length, ring.width, ring.color, 1);
+          }
+        }
+
+        // 畫正在變大綻放的當前層級
+        petalProgress += 0.03;
+        const currentRing = rings[currentRingIndex];
+        for (let i = 0; i < currentRing.count; i++) {
+          const angle = (i / currentRing.count) * Math.PI * 2;
+          const px = centerX + Math.cos(angle) * currentRing.radius * petalProgress;
+          const py = centerY + Math.sin(angle) * currentRing.radius * petalProgress;
+          drawPetal(px, py, angle + Math.PI / 2, currentRing.length, currentRing.width, currentRing.color, petalProgress);
+        }
+
+        // 當一層綻放完畢，進入下一層
+        if (petalProgress >= 1) {
+          petalProgress = 0;
+          currentRingIndex++;
+          if (currentRingIndex >= rings.length) step = 3; // 全部繪製完成
+        }
+
+        // 畫花芯 (蓋在最上層)
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 18, 0, Math.PI * 2);
+        ctx.fillStyle = '#f7d070';
+        ctx.fill();
+        ctx.strokeStyle = '#d4a337';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } 
+      // 階段 4：繪製完畢（保持靜態畫面）
+      else {
+        drawStem(1);
+        drawLeaf(290, 500, -Math.PI / 4, 50, 1);
+        drawLeaf(310, 420, Math.PI / 6, 45, 1);
+
+        rings.forEach(ring => {
+          for (let i = 0; i < ring.count; i++) {
+            const angle = (i / ring.count) * Math.PI * 2;
+            const px = centerX + Math.cos(angle) * ring.radius;
+            const py = centerY + Math.sin(angle) * ring.radius;
+            drawPetal(px, py, angle + Math.PI / 2, ring.length, ring.width, ring.color, 1);
+          }
+        });
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 18, 0, Math.PI * 2);
+        ctx.fillStyle = '#f7d070';
+        ctx.fill();
+        ctx.strokeStyle = '#d4a337';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // 啟動動畫
+    animate();
+  </script>
+</body>
+</html>
